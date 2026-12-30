@@ -17,6 +17,8 @@ class Tracker {
     if (k === 'xp' && this.cur.level) { const m = +v.split('/')[1], l = LV_OF[m] || LV_OF[m + 2]; if (l && l < +this.cur.level) ok = n >= FIX; }
     if (!ok) return false; const old = this.cur[k]; this.cur[k] = v; this.log({ t, p: this.id, k, from: old, to: v }); this.apply(k, old, v, t); return true;
   }
+  // 레벨 숫자를 못 읽어도 필요 경험치(20이면 5레벨)로 채운다
+  levelFrom(v) { if (v != null) return v; const x = this.xpLevel(); return x ? String(x) : null; }
   xpLevel() { const x = this.seen.xp; if (!x || x.n < HOLD) return null; const m = +x.v.split('/')[1]; return LV_OF[m] || LV_OF[m + 2] || null; }
   total() { const { level: l, xp } = this.cur; if (!l || !xp || CUM[l] == null) return null; const [a, m] = xp.split('/').map(Number), e = LV_OF[m] || LV_OF[m + 2]; return e && e !== +l ? null : CUM[l] + a; }
   apply(k, old, v, t) {

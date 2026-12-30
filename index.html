@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <title>TFT 운영 타이밍 기록</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header>
@@ -37,6 +37,8 @@
     <p id="guide" class="guide"></p>
     <div class="row" id="targets"></div>
     <div class="stage"><canvas id="pick" width="1280" height="720"></canvas></div>
+    <p id="found" class="guide" role="status"></p>
+    <div class="row"><button id="auto2">숫자 자리 자동으로 찾기</button><button id="diag">안 읽히는 부분 그림 저장</button></div>
     <h3>지금 이렇게 읽힙니다</h3>
     <p>그림 속 숫자와 읽은 값이 다르면 위에서 그 항목을 누르고 네모를 다시 그리세요.</p>
     <div id="preview"></div>
@@ -76,9 +78,9 @@
   </section>
 </main>
 <video id="v" muted playsinline></video>
-<script src="reader.js"></script>
-<script src="economy.js"></script>
-<script src="demo.js"></script>
-<script src="app.js"></script>
+<script src="reader.js?v=3"></script>
+<script src="economy.js?v=3"></script>
+<script src="demo.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

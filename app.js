@@ -33,7 +33,7 @@ const grid = n => n === 1 ? [{ x: 0, y: 0, w: 1, h: 1 }] : n === 2 ? [0, .5].map
 const grab = () => { const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight; c.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0); return c; };
 const area = (p, q, W, H) => ({ x: (p.x + q.x * p.w) * W, y: (p.y + q.y * p.h) * H, w: q.w * p.w * W, h: q.h * p.h * H });
 function freeze() { S.frame = grab(); paint(); preview(); }
-function setCount(n) { S.n = n; S.screens = []; S.target = 'p0'; paint(); preview(); }
+function setCount(n) { job++; $('found').textContent = ''; S.fields = {}; S.n = n; S.screens = []; S.target = 'p0'; paint(); preview(); }
 document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => setCount(+b.dataset.n));
 $('refreeze').onclick = () => S.stream && freeze();
 const isP = t => /^p\d$/.test(t), targets = () => [...Array(S.n).keys()].map(i => 'p' + i).concat(KEYS);
@@ -41,7 +41,31 @@ const has = t => isP(t) ? !!S.screens[+t[1]] : !!S.fields[t], label = t => isP(t
 const ready = () => targets().filter(t => t !== 'xp').every(has), nextTarget = () => targets().find(t => isP(t) && !has(t)) || null;
 const view = () => S.target && !isP(S.target) && S.screens[0] ? S.screens[0] : { x: 0, y: 0, w: 1, h: 1 };
 let drag = null;
-function placed() { if (S.screens.filter(Boolean).length === S.n) for (const k of KEYS) S.fields[k] ||= { ...GUESS[k] }; }
+function placed() { if (S.screens.filter(Boolean).length !== S.n) return; for (const k of KEYS) S.fields[k] ||= { ...GUESS[k] }; locate(); }
+/* 화면에서 숫자 자리를 스스로 찾는다. 경험치(12/20)가 가장 알아보기 쉬워 먼저 찾고, 그 왼쪽에서 레벨을 찾는다 */
+let job = 0; const toField = (b, p, W, H) => ({ x: (b.x / W - p.x) / p.w, y: (b.y / H - p.y) / p.h, w: b.w / W / p.w, h: b.h / H / p.h });
+async function locate() {
+  const F = S.frame, p = S.screens[0], me = ++job; if (!F || !p) return; const W = F.width, H = F.height, sh = p.h * H, got = {}, t = m => { if (me === job) $('found').textContent = m; };
+  const seek = async (k, x0, y0, x1, y1, a, b, near) => { const r = area(p, { x: Math.max(0, x0), y: Math.max(0, y0), w: x1 - Math.max(0, x0), h: y1 - Math.max(0, y0) }, W, H), c = await Reader.find(F, r, k, a * sh, b * sh); if (near) c.sort((m, n) => near(m) - near(n)); return c[0] || null; };
+  t('숫자 자리를 찾고 있습니다.'); let xp = await seek('xp', .14, .8, .36, .862, .011, .022); if (me !== job) return;
+  if (!xp) { t('처음 자리에 없어 더 넓게 찾고 있습니다. 10초쯤 걸립니다.'); xp = await seek('xp', 0, .74, .5, .96, .011, .024); if (me !== job) return; }
+  if (xp) { got.xp = xp; const q = toField(xp.box, p, W, H), dh = xp.dh / sh, u = dh * sh / (p.w * W); got.level = await seek('level', q.x - 9 * u, q.y - dh, q.x + .2 * u, q.y + q.h + dh, dh * .8, dh * 2, o => Math.abs(xp.box.x - o.box.x) / o.hits); if (me !== job) return;
+    got.gold = await seek('gold', Math.max(.38, q.x + 8 * u), q.y - dh, .66, q.y + q.h + dh, dh * .9, dh * 2, o => Math.abs((o.box.x / W - p.x) / p.w - .535) / Math.sqrt(o.hits)); }
+  else { got.level = await seek('level', .16, .8, .24, .86, .013, .026); got.gold = await seek('gold', .5, .8, .58, .86, .013, .026); }
+  if (me !== job) return; got.stage = await seek('stage', .33, 0, .48, .05, .012, .026); if (me !== job) return;
+  for (const k of KEYS) if (got[k]) S.fields[k] = toField(Reader.roomy(got[k], k), p, W, H);
+  const no = KEYS.filter(k => !got[k]).map(k => FIELDS[k]); t(no.length ? `${no.join(', ')}은(는) 못 찾았습니다. 그 항목을 누르고 숫자 주변을 네모로 그려 주세요. 넉넉하게 그려도 됩니다.` : '네 가지 숫자를 모두 찾았습니다. 아래 값이 맞는지만 확인하세요.'); S.target = null; paint(); preview();
+}
+async function snap(k) { // 손으로 그린 네모 안에서 숫자를 찾아 딱 맞춘다
+  const F = S.frame, p = S.screens[0], me = ++job, a = area(p, S.fields[k], F.width, F.height); $('found').textContent = '네모 안에서 숫자를 찾고 있습니다.'; const c = (await Reader.find(F, a, k))[0]; if (me !== job) return;
+  if (c) S.fields[k] = toField(Reader.roomy(c, k), p, F.width, F.height); $('found').textContent = c ? `${FIELDS[k]} ${c.value}을(를) 찾아 네모를 맞췄습니다.` : `네모 안에서 ${FIELDS[k]} 숫자를 찾지 못했습니다. 숫자가 보이는 장면인지 확인하고, 그래도 안 되면 아래 "안 읽히는 부분 그림 저장"을 눌러 보내 주세요.`; paint(); preview();
+}
+$('auto2').onclick = () => { if (S.stream && S.screens[0]) { freeze(); locate(); } };
+// 게임 아래쪽 띠와 네 칸 주변만 잘라 그림 한 장으로 만든다
+$('diag').onclick = () => {
+  const F = S.frame, p = S.screens[0]; if (!F || !p) return; const L = [{ x: 0, y: .78, w: .7, h: .12 }, { x: .3, y: 0, w: .25, h: .06 }, ...KEYS.filter(k => S.fields[k]).map(k => { const f = S.fields[k]; return { x: Math.max(0, f.x - f.w), y: Math.max(0, f.y - f.h), w: f.w * 3, h: f.h * 3 }; })].map(q => Reader.crop(F, area(p, q, F.width, F.height)));
+  const c = el('canvas', { width: Math.max(...L.map(q => q.width)), height: L.reduce((a, q) => a + q.height + 6, 0) }), g = c.getContext('2d'); g.fillStyle = '#f0f'; g.fillRect(0, 0, c.width, c.height); let y = 0; for (const q of L) { g.drawImage(q, 0, y); y += q.height + 6; } el('a', { href: c.toDataURL(), download: 'tft-check.png' }).click();
+};
 function paint() {
   const c = $('pick'), g = c.getContext('2d'), v = view(), F = S.frame; if (!F) return;
   c.width = 1600; c.height = Math.round(1600 * v.h * F.height / (v.w * F.width)); g.imageSmoothingQuality = 'high'; g.drawImage(F, v.x * F.width, v.y * F.height, v.w * F.width, v.h * F.height, 0, 0, c.width, c.height);
@@ -50,8 +74,8 @@ function paint() {
   if (drag) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(drag.x, drag.y, drag.w, drag.h); }
   document.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === S.n));
   $('targets').replaceChildren(...targets().map(t => { const b = el('button', { textContent: label(t), className: has(t) ? 'done' : '', disabled: !isP(t) && !S.screens[0], onclick: () => { S.target = t; paint(); } }); b.setAttribute('aria-pressed', t === S.target); return b; }));
-  if (S.target === 'p0' && !S.screens.length) $('targets').append(el('button', { id: 'auto', textContent: S.n === 1 ? '화면 전체가 게임입니다' : `똑같이 ${S.n}등분`, onclick: () => { S.screens = grid(S.n); placed(); S.target = null; paint(); preview(); } }));
-  $('guide').textContent = !S.target ? '노란 네모가 숫자를 감싸는지 보세요. 아니면 항목을 누르고 다시 그리면 됩니다.' : isP(S.target) ? `${label(S.target)}만 감싸도록 끌어서 네모를 그리세요. 바깥쪽 채팅창과 여백은 빼 주세요.` : { stage: '3-2 같은 스테이지 숫자를 감싸세요. 스테이지 2 이후 장면이어야 합니다.', gold: '골드 숫자를 감싸세요. 세 자리가 들어갈 너비로, 동전 그림은 되도록 빼 주세요.', level: '레벨 숫자를 감싸세요. 옆의 경험치 숫자가 들어가면 안 됩니다.', xp: '레벨 옆의 12/20 같은 경험치 숫자를 감싸세요. 레벨을 이중으로 확인하는 데 씁니다.' }[S.target];
+  if (S.target === 'p0' && !S.screens.length) $('targets').append(el('button', { id: 'auto', textContent: S.n === 1 ? '화면 전체가 게임입니다' : `똑같이 ${S.n}등분`, onclick: () => { S.screens = grid(S.n); S.target = null; placed(); paint(); preview(); } }));
+  $('guide').textContent = !S.target ? '노란 네모가 숫자를 감싸는지 보세요. 아니면 항목을 누르고 다시 그리면 됩니다.' : isP(S.target) ? `${label(S.target)}만 감싸도록 끌어서 네모를 그리세요. 바깥쪽 채팅창과 여백은 빼 주세요.` : { stage: '3-2 같은 스테이지 숫자 주변을 넉넉하게 그리세요. 스테이지 2 이후 장면이어야 합니다.', gold: '골드 숫자 주변을 넉넉하게 그리세요. 프로그램이 숫자에 맞춥니다.', level: '레벨 숫자 주변을 넉넉하게 그리세요. 프로그램이 숫자에 맞춥니다.', xp: '레벨 옆의 12/20 같은 경험치 숫자 주변을 넉넉하게 그리세요. 이것만 읽혀도 레벨을 알 수 있습니다.' }[S.target];
   $('s3').hidden = $('s4').hidden = !ready(); if (ready() && !S.demo) store.set({ n: S.n, screens: S.screens, fields: S.fields });
 }
 function preview() {
@@ -63,7 +87,7 @@ $('pick').onpointerdown = e => { if (!S.target) return; const [x, y] = at(e); dr
 $('pick').onpointermove = e => { if (!drag) return; const [x, y] = at(e); Object.assign(drag, { x: Math.min(x, drag.x0), y: Math.min(y, drag.y0), w: Math.abs(x - drag.x0), h: Math.abs(y - drag.y0) }); paint(); };
 $('pick').onpointerup = () => {
   const d = drag; drag = null; if (!d) return; if (d.w < 6 || d.h < 6) return paint(); const c = $('pick'), v = view(), r = { x: v.x + d.x / c.width * v.w, y: v.y + d.y / c.height * v.h, w: d.w / c.width * v.w, h: d.h / c.height * v.h };
-  if (isP(S.target)) { S.screens[+S.target[1]] = r; placed(); S.target = nextTarget(); } else { const p = S.screens[0]; S.fields[S.target] = { x: (r.x - p.x) / p.w, y: (r.y - p.y) / p.h, w: r.w / p.w, h: r.h / p.h }; } paint(); preview();
+  if (isP(S.target)) { S.screens[+S.target[1]] = r; placed(); S.target = nextTarget(); } else { const p = S.screens[0]; const k = S.target; S.fields[k] = { x: (r.x - p.x) / p.w, y: (r.y - p.y) / p.h, w: r.w / p.w, h: r.h / p.h }; paint(); preview(); return snap(k); } paint(); preview();
 };
 
 /* 3. 기록 */
@@ -81,7 +105,7 @@ function tick() {
     for (const k of KEYS) { if (!S.fields[k]) continue; const c = Reader.crop(f, area(S.screens[i], S.fields[k], f.width, f.height)), g = Reader.gray(c), h = S.cache[i][k] ||= {};
       if (Reader.changed(g, h.g)) { h.g = g; h.r = Reader.read(c, k); m.reads++; if (!h.r.value) m.empty++; if (T) { m.tests++; h.r.value === T[i][k] ? m.hits++ : m.miss.push([k, T[i][k], h.r.raw]); } const id = h.r.value ?? '?' + h.r.raw; if (id !== h.id && S.samples.length < 500) { h.id = id; S.samples.push({ i, k, value: h.r.value, raw: h.r.raw, url: c.toDataURL() }); if (!cur) nextCard(); } }
       vals[k] = h.r.value; }
-    for (const k of ['stage', 'gold', 'xp', 'level']) any = S.casts[i].feed(k, vals[k], now()) || any; }
+    for (const k of ['stage', 'gold', 'xp', 'level']) any = S.casts[i].feed(k, k === 'level' ? S.casts[i].levelFrom(vals[k]) : vals[k], now()) || any; }
   if (any) S.casts.forEach(draw); m.ms += performance.now() - t0; S.busy = false; const s = Math.round(now()); $('clock').textContent = `${s / 60 | 0}분 ${s % 60}초 · 한 번 읽는 데 ${(m.ms / m.ticks / 1000).toFixed(2)}초`;
   const off = m.reads > 40 && m.empty / m.reads > .4; $('warn').hidden = !off; if (off) $('warn').textContent = '못 읽는 숫자가 많습니다. 2번에서 "장면 다시 잡기"를 누르고 네모 위치를 확인해 주세요.';
 }
