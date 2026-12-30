@@ -5,20 +5,20 @@
 <meta name="viewport" content="width=device-width">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
-<title>화면 숫자 인식 시험</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<title>TFT 운영 타이밍 기록</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>화면 숫자 인식 시험</h1>
-  <p>방송 화면에서 스테이지, 골드, 레벨이 제대로 읽히는지 확인합니다. 화면은 이 PC 안에서만 처리하며 저장하거나 보내지 않습니다.</p>
+  <h1>TFT 운영 타이밍 기록</h1>
+  <p>방송 화면의 스테이지, 골드, 레벨을 읽어 레벨업과 골드 사용 시점을 정리합니다. 화면은 이 PC 안에서만 처리하며 외부로 보내지 않습니다.</p>
 </header>
 
 <main>
   <section id="s1">
-    <h2><b>1</b>화면 고르기</h2>
-    <p>방송이 떠 있는 <strong>탭이나 창 하나만</strong> 고르세요. 전체 화면은 다른 정보가 함께 찍힐 수 있어 받지 않습니다.</p>
+    <h2><b>1</b>방송 화면 고르기</h2>
+    <p>방송 <strong>탭이나 창 하나만</strong> 고르세요. 숫자가 클수록 정확하니 방송 창은 최대한 크게 띄우세요.</p>
     <div class="row">
       <button id="share" class="main">방송 화면 고르기</button>
       <button id="demo">연습 화면으로 해 보기</button>
@@ -28,8 +28,8 @@
   </section>
 
   <section id="s2" hidden>
-    <h2><b>2</b>읽을 위치 표시하기</h2>
-    <div class="row" id="counts">
+    <h2><b>2</b>읽을 위치 맞추기</h2>
+    <div class="row">
       <span>방송 수</span>
       <button data-n="1">1명</button><button data-n="2">2명</button><button data-n="4">4명</button>
       <button id="refreeze">장면 다시 잡기</button>
@@ -37,45 +37,47 @@
     <p id="guide" class="guide"></p>
     <div class="row" id="targets"></div>
     <div class="stage"><canvas id="pick" width="1280" height="720"></canvas></div>
+    <h3>지금 이렇게 읽힙니다</h3>
+    <p>그림 속 숫자와 읽은 값이 다르면 위에서 그 항목을 누르고 네모를 다시 그리세요.</p>
+    <div id="preview"></div>
   </section>
 
   <section id="s3" hidden>
-    <h2><b>3</b>읽기</h2>
-    <div class="row">
-      <button id="run" class="main">읽기 시작</button>
-      <span id="clock"></span>
-    </div>
+    <h2><b>3</b>기록하기</h2>
+    <div class="row"><button id="run" class="main">기록 시작</button><span id="clock"></span></div>
     <p id="warn" class="warn" hidden></p>
-    <div class="scroll"><table id="live"></table></div>
-    <dl id="stats"></dl>
+    <div id="live"></div>
   </section>
 
   <section id="s4" hidden>
-    <h2><b>4</b>채점하기</h2>
-    <p>왼쪽 그림의 숫자와 오른쪽에 읽은 값이 같은지 눌러 주세요. 30개면 충분합니다.</p>
+    <h2><b>4</b>덱별 타이밍</h2>
+    <p>끝난 판만 셉니다. 시점은 중앙값이고, 괄호 안은 해당 판 수입니다. 판 수가 적을 때는 경향이 아니라 사례로만 보세요. 집중 사용은 레벨업에 쓴 돈을 빼고 한 라운드에 20골드 이상 쓴 때를 말합니다.</p>
+    <div class="scroll"><table id="decks"></table></div>
+    <div class="row"><label class="file">이전 기록 더하기<input id="load" type="file" accept=".json,application/json" multiple></label><span id="loaded"></span></div>
+  </section>
+
+  <section id="s5" hidden>
+    <h2><b>5</b>정확도 확인</h2>
+    <p>그림의 숫자와 읽은 값이 같은지 눌러 주세요. 틀렸으면 맞는 값을 적어 주세요.</p>
     <div id="card">
       <div class="crop"><img id="cimg" alt="화면에서 잘라 낸 숫자"></div>
       <div class="read"><small id="cfield"></small><output id="cval"></output></div>
     </div>
-    <div class="row">
-      <button id="ok" class="main">맞음</button><button id="no">틀림</button><button id="na">그림에 숫자가 없음</button>
-    </div>
+    <div class="row"><button id="ok" class="main">맞음</button><button id="no">틀림</button><button id="na">그림에 숫자가 없음</button></div>
+    <form class="row" id="fix" hidden><label for="right">맞는 값</label><input id="right" autocomplete="off" size="8"><button class="main">적용</button></form>
     <p id="score" role="status"></p>
   </section>
 
-  <section id="s5" hidden>
-    <h2><b>5</b>결과</h2>
+  <section id="s6" hidden>
+    <h2><b>6</b>저장하기</h2>
     <pre id="sum"></pre>
-    <div class="row">
-      <button id="copy" class="main">결과 복사</button>
-      <button id="save">기록 파일 저장</button>
-    </div>
-    <p>기록 파일에는 시각과 숫자, 표시한 위치만 들어갑니다. 화면 그림은 들어가지 않습니다.</p>
+    <label class="check"><input type="checkbox" id="withimg"> 틀린 숫자의 작은 그림도 파일에 넣기 (인식기를 고치는 데 씁니다)</label>
+    <div class="row"><button id="copy" class="main">결과 복사</button><button id="save">기록 파일 저장</button></div>
   </section>
 </main>
 <video id="v" muted playsinline></video>
-<script src="vendor/tesseract.min.js"></script>
-<script src="vision.js"></script>
+<script src="reader.js"></script>
+<script src="economy.js"></script>
 <script src="demo.js"></script>
 <script src="app.js"></script>
 </body>
